@@ -36,7 +36,7 @@ func _ready() -> void:
 	PlayerDataManager.load_data()
 	_create_settings_button()
 	if OS.has_feature("web"):
-		var saved: Variant = JavaScriptBridge.eval("localStorage.getItem('odin_character') || ''")
+		var saved: Variant = JavaScriptBridge.eval("localStorage.getItem('%s') || ''" % _character_key())
 		if typeof(saved) == TYPE_STRING and not (saved as String).is_empty():
 			Globals.selected_character = saved
 	show_main_menu()
@@ -84,7 +84,7 @@ func _on_game_start_requested(character: String) -> void:
 
 	Globals.selected_character = character
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("localStorage.setItem('odin_character','%s');" % character)
+		JavaScriptBridge.eval("localStorage.setItem('%s','%s');" % [_character_key(), character])
 
 	var target_level: int = Enums.LevelName.Level0
 	if not PlayerDataManager.last_level_name.is_empty():
@@ -102,7 +102,7 @@ func _on_arena_level_requested(level_name: int) -> void:
 
 	Globals.selected_character = PlayerDataManager.selected_character
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("localStorage.setItem('odin_character','%s');" % Globals.selected_character)
+		JavaScriptBridge.eval("localStorage.setItem('%s','%s');" % [_character_key(), Globals.selected_character])
 
 	SceneManager.start_arena(level_name)
 
@@ -208,6 +208,10 @@ func _setup_js_save_listener() -> void:
 			}
 		});
 	""")
+
+# Per-account key: a browser-wide key would hand one account's character to the next.
+func _character_key() -> String:
+	return "odin_character_%s" % PlayerDataManager.user_id.validate_filename()
 
 func _on_js_save_requested(_args: Array) -> void:
 	var current_player = get_player()

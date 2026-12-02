@@ -147,7 +147,9 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 		"session_end_telemetry":
 			pass
 		"game_state_load":
-			var raw := str(data.get("gameState", "{}"))
+			# A brand-new profile may have a NULL game_state column — treat it as empty.
+			var raw_state: Variant = data.get("gameState")
+			var raw := "{}" if raw_state == null else str(raw_state)
 			var json2 := JSON.new()
 			if json2.parse(raw) == OK and json2.data is Dictionary:
 				var gs: Dictionary = json2.data

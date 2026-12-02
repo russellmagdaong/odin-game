@@ -6,7 +6,9 @@ extends Node
 signal progress_reset
 signal progress_loaded
 
-const SAVE_PATH: String = "user://player_data.json"
+# Pre-per-account save file. On web, user:// is one IndexedDB store per browser origin,
+# so this single file leaked one account's progress into every other account on that browser.
+const LEGACY_SAVE_PATH: String = "user://player_data.json"
 
 const ACHIEVEMENTS: Array = [
 	{
@@ -49,14 +51,20 @@ var defeated_enemies: Array[String] = []
 # Intentionally NOT called on startup (debug mode).
 # Reads local JSON; swap for an HTTP call when server is ready.
 func load_data() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	# Drop the shared legacy save: it belongs to whichever account last played on this
+	# browser, not necessarily this one. The server copy is the source of truth anyway.
+	if FileAccess.file_exists(LEGACY_SAVE_PATH):
+		DirAccess.remove_absolute(LEGACY_SAVE_PATH)
+
+	var save_path := _save_path()
+	if not FileAccess.file_exists(save_path):
 		# New device: no local save, but the account may have progress on the server.
 		# Fetch it so Continue/New Game reflects the real state.
 		has_played = false
 		ApiClient.get_game_state()
 		return
 
-	var file := FileAccess.open(SAVE_PATH, FileAccess.ModeFlags.READ)
+	var file := FileAccess.open(save_path, FileAccess.ModeFlags.READ)
 	if file == null:
 		return
 
@@ -131,10 +139,16 @@ func reset_to_defaults() -> void:
 	Globals.triggered_dialogues.clear()
 	Globals.defeated_enemies.clear()
 	# Delete local file so next boot also starts fresh
-	var dir := DirAccess.open("user://")
-	if dir:
-		dir.remove("player_data.json")
+	if FileAccess.file_exists(_save_path()):
+		DirAccess.remove_absolute(_save_path())
 	progress_reset.emit()
+
+# One save file per account, so accounts sharing a browser never see each other's progress.
+func _save_path() -> String:
+	var uid := user_id.strip_edges()
+	if uid.is_empty():
+		uid = "local_dev"
+	return "user://player_data_%s.json" % uid.validate_filename()
 
 func set_from_server(
 		p_has_played: bool,
@@ -179,7 +193,7 @@ func _write_to_file() -> void:
 		"music_volume": db_to_linear(AudioServer.get_bus_volume_db(music_bus)) if music_bus >= 0 else 0.5,
 		"sfx_volume":   db_to_linear(AudioServer.get_bus_volume_db(sfx_bus))   if sfx_bus   >= 0 else 0.5,
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.ModeFlags.WRITE)
+	var file := FileAccess.open(_save_path(), FileAccess.ModeFlags.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify(data))
 	# Mirror to server for cross-device sync
